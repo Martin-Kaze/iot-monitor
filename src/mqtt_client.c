@@ -5,6 +5,7 @@
 #include "telemetry.h"
 #include "devices.h"
 #include <time.h>
+#include "display.h"
 
 #define KEEPALIVE_SECONDS 60
 #define TELEMETRY_TOPIC "iot/devices/+/telemetry"
@@ -52,11 +53,7 @@ static void on_message(struct mosquitto *mosq, void *userdata, const struct mosq
             fprintf(stderr, "Out of memory: %s not stored\n", t.device_id);
             return;
         }
-        printf("Device: %s\n"
-               "Temperature: %.1f C\n"
-               "Humidity: %.1f %%\n"
-               "Battery: %d %%\n",
-               e->data.device_id, e->data.temperature, e->data.humidity, e->data.battery);
+        display_reading(stdout, e);
     }
 }
 
