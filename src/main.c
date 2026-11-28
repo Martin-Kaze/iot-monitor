@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include "mqtt_client.h"
 #include <unistd.h>
+#include "devices.h"
 
 int main(int argc, char *argv[])
 {
@@ -14,6 +15,8 @@ int main(int argc, char *argv[])
     setvbuf(stdout, NULL, _IOLBF, 0);
 
     config_t cfg;
+    devices_t devices;
+    devices_init(&devices);
 
     config_result_t result = config_parse(argc, argv, &cfg);
 
@@ -22,7 +25,7 @@ int main(int argc, char *argv[])
     if (result == CONFIG_ERROR)
         return 1;
 
-    struct mosquitto *mosq = mqtt_start(&cfg);
+    struct mosquitto *mosq = mqtt_start(&cfg, &devices);
     if( mosq == NULL){
         return 1;
     }
@@ -34,5 +37,6 @@ int main(int argc, char *argv[])
    
 
     mqtt_stop(mosq);
+    devices_free(&devices); 
 
 }
