@@ -3,6 +3,8 @@
 #include <mosquitto.h>
 #include "mqtt_client.h"
 #include "telemetry.h"
+#include "devices.h"
+#include <time.h>
 
 #define KEEPALIVE_SECONDS 60
 #define TELEMETRY_TOPIC "iot/devices/+/telemetry"
@@ -12,6 +14,7 @@ static void on_connect(struct mosquitto *mosq, void *userdata, int rc)
 {
 
     (void)userdata;
+
     if (rc != 0)
     {
         fprintf(stderr, "Connection rejected : %s\n", mosquitto_connack_string(rc));
@@ -32,7 +35,8 @@ static void on_connect(struct mosquitto *mosq, void *userdata, int rc)
 static void on_message(struct mosquitto *mosq, void *userdata, const struct mosquitto_message *msg)
 {
     (void)mosq;
-    (void)userdata;
+
+    devices_t *devices = userdata;
 
     telemetry_t t;
     telemetry_result_t rc = telemetry_parse(msg->payload, msg->payloadlen, &t);
@@ -42,15 +46,21 @@ static void on_message(struct mosquitto *mosq, void *userdata, const struct mosq
     }
     else
     {
+        device_t *e = devices_update(devices, &t, time(NULL));
+        if (e == NULL)
+        {
+            fprintf(stderr, "Out of memory: %s not stored\n", t.device_id);
+            return;
+        }
         printf("Device: %s\n"
                "Temperature: %.1f C\n"
                "Humidity: %.1f %%\n"
                "Battery: %d %%\n",
-               t.device_id, t.temperature, t.humidity, t.battery);
+               e->data.device_id, e->data.temperature, e->data.humidity, e->data.battery);
     }
 }
 
-struct mosquitto *mqtt_start(const config_t *cfg)
+struct mosquitto *mqtt_start(const config_t *cfg, void *userdata)
 {
 
     if (mosquitto_lib_init() != MOSQ_ERR_SUCCESS)
@@ -58,8 +68,8 @@ struct mosquitto *mqtt_start(const config_t *cfg)
         fprintf(stderr, "Failed to initialize libmosquitto\n");
         return NULL;
     }
-    /* NULL id = random client id; requires clean_session = true */
-    struct mosquitto *mosq = mosquitto_new(NULL, true, NULL);
+    /* NULL id = random client id; requires clean_session = true , passing userdata to the callback*/
+    struct mosquitto *mosq = mosquitto_new(NULL, true, userdata);
     if (mosq == NULL)
     {
         fprintf(stderr, "Failed to create MQTT client\n");
