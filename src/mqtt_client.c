@@ -11,6 +11,10 @@
 #include "alerts.h"
 #include <cjson/cJSON.h>
 
+/* Reconnect backoff: 1s, 2s, 4s, 8s, then every 10s */
+#define RECONNECT_DELAY_MIN 1
+#define RECONNECT_DELAY_MAX 10
+
 #define KEEPALIVE_SECONDS 60
 #define TELEMETRY_TOPIC "iot/devices/+/telemetry"
 
@@ -51,7 +55,6 @@ static void publish_alert(struct mosquitto *mosq, const device_t *dev, alert_typ
 /* Called by the network thread when the broker answers CONNECT */
 static void on_connect(struct mosquitto *mosq, void *userdata, int rc)
 {
-
     (void)userdata;
 
     if (rc != 0)
@@ -59,6 +62,7 @@ static void on_connect(struct mosquitto *mosq, void *userdata, int rc)
         fprintf(stderr, "Connection rejected : %s\n", mosquitto_connack_string(rc));
         return;
     }
+    printf("Connected to broker\n");
     int sub_rc = mosquitto_subscribe(mosq, NULL, TELEMETRY_TOPIC, 0);
     if (sub_rc != MOSQ_ERR_SUCCESS)
     {
@@ -68,6 +72,15 @@ static void on_connect(struct mosquitto *mosq, void *userdata, int rc)
     {
         printf("Subscribed to %s\n", TELEMETRY_TOPIC);
     }
+}
+
+/* rc != 0 means the connection was lost; the network thread retries by itself. */
+static void on_disconnect(struct mosquitto *mosq, void *userdata, int rc)
+{
+    (void)mosq;
+    (void)userdata;
+    if (rc != 0)
+        fprintf(stderr, "Connection lost: %s Reconnecting...\n", mosquitto_strerror(rc));
 }
 
 /* Called by the network thread for every message: parse, store, display, alert. */
@@ -127,8 +140,13 @@ struct mosquitto *mqtt_start(const config_t *cfg, void *userdata)
 
     /* Register callbacks before connecting */
     mosquitto_connect_callback_set(mosq, on_connect);
+    mosquitto_disconnect_callback_set(mosq, on_disconnect);
     mosquitto_message_callback_set(mosq, on_message);
 
+    /* Exponential backoff between automatic reconnect attempts */
+    mosquitto_reconnect_delay_set(mosq, RECONNECT_DELAY_MIN, RECONNECT_DELAY_MAX, true);
+
+    printf("Connecting to %s:%d\n", cfg->host, cfg->port);
     int rc = mosquitto_connect(mosq, cfg->host, cfg->port, KEEPALIVE_SECONDS);
     if (rc != MOSQ_ERR_SUCCESS)
     {
@@ -137,7 +155,6 @@ struct mosquitto *mqtt_start(const config_t *cfg, void *userdata)
         mosquitto_lib_cleanup();
         return NULL;
     }
-    printf("Connected to %s:%d\n", cfg->host, cfg->port);
 
     /* Network thread: reads incoming packets, sends pings, calls the callbacks */
     rc = mosquitto_loop_start(mosq);
