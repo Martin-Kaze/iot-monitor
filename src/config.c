@@ -42,6 +42,10 @@ config_result_t config_parse(int argc, char *argv[], config_t *cfg)
     cfg->port = 1883;
     cfg->log_path = NULL;
 
+    cfg->thresholds.temp_max = ALERTS_DEFAULT_TEMP_MAX;
+    cfg->thresholds.humidity_max = ALERTS_DEFAULT_HUMIDITY_MAX;
+    cfg->thresholds.battery_min = ALERTS_DEFAULT_BATTERY_MIN;
+
     int opt;
     while ((opt = getopt(argc, argv, "H:P:o:h")) != -1)
     {
