@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 #include <stdbool.h>
 #include <mosquitto.h>
 #include "mqtt_client.h"
@@ -6,9 +7,46 @@
 #include "devices.h"
 #include <time.h>
 #include "display.h"
+#include "app.h"
+#include "alerts.h"
+#include <cjson/cJSON.h>
 
 #define KEEPALIVE_SECONDS 60
 #define TELEMETRY_TOPIC "iot/devices/+/telemetry"
+
+/* Publishes one alert as JSON to iot/devices/<id>/alert; prints a warning on failure. */
+static void publish_alert(struct mosquitto *mosq, const device_t *dev, alert_type_t type)
+{
+    cJSON *root = cJSON_CreateObject();
+    if (root == NULL)
+    {
+        fprintf(stderr, "Out of memory: alert for %s not published\n", dev->data.device_id);
+        return;
+    }
+    cJSON_AddStringToObject(root, "device_id", dev->data.device_id);
+    cJSON_AddStringToObject(root, "alert", alerts_name(type));
+    cJSON_AddNumberToObject(root, "value", alerts_value(type, &dev->data));
+    cJSON_AddNumberToObject(root, "timestamp", (double)dev->data.timestamp);
+
+    /* New malloc'd string; the tree is no longer needed after printing */
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (json == NULL)
+    {
+        fprintf(stderr, "Out of memory: alert for %s not published\n", dev->data.device_id);
+        return;
+    }
+
+    char topic[128];
+    snprintf(topic, sizeof topic, "iot/devices/%s/alert", dev->data.device_id);
+
+    /* QoS 0, not retained; libmosquitto copies the payload, so json can be freed */
+    int rc = mosquitto_publish(mosq, NULL, topic, (int)strlen(json), json, 0, false);
+    if (rc != MOSQ_ERR_SUCCESS)
+        fprintf(stderr, "Failed to publish alert to %s: %s\n", topic, mosquitto_strerror(rc));
+
+    cJSON_free(json);
+}
 
 /* Called by the network thread when the broker answers CONNECT */
 static void on_connect(struct mosquitto *mosq, void *userdata, int rc)
@@ -32,12 +70,11 @@ static void on_connect(struct mosquitto *mosq, void *userdata, int rc)
     }
 }
 
-/* Called by the network thread for every received message.*/
+/* Called by the network thread for every message: parse, store, display, alert. */
 static void on_message(struct mosquitto *mosq, void *userdata, const struct mosquitto_message *msg)
 {
-    (void)mosq;
 
-    devices_t *devices = userdata;
+    app_t *app = userdata;
 
     telemetry_t t;
     telemetry_result_t rc = telemetry_parse(msg->payload, msg->payloadlen, &t);
@@ -47,13 +84,27 @@ static void on_message(struct mosquitto *mosq, void *userdata, const struct mosq
     }
     else
     {
-        device_t *e = devices_update(devices, &t, time(NULL));
+        device_t *e = devices_update(&app->devices, &t, time(NULL));
         if (e == NULL)
         {
             fprintf(stderr, "Out of memory: %s not stored\n", t.device_id);
             return;
         }
+
         display_reading(stdout, e);
+
+        unsigned now = alerts_check(&e->data, &app->thresholds);
+        unsigned edge = now & ~e->active_alerts;
+        e->active_alerts = now;
+
+        for (unsigned bit = ALERT_HIGH_TEMPERATURE; bit <= ALERT_LOW_BATTERY; bit <<= 1)
+        {
+            if (edge & bit)
+            {
+                display_alert(stdout, e, bit);
+                publish_alert(mosq, e, bit);
+            }
+        }
     }
 }
 

@@ -47,6 +47,7 @@ device_t *devices_update(devices_t *d, const telemetry_t *t, time_t now)
         }
         device_t *e = &d->items[d->count++];
         e->data = *t;
+        e->active_alerts = 0;
         e->last_seen = now;
 
         return e;
