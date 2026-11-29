@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <signal.h>
 #include <string.h>
+#include <errno.h>
 #include "mqtt_client.h"
 #include "app.h"
 #include "config.h"
@@ -39,6 +40,19 @@ int main(int argc, char *argv[])
     if (result == CONFIG_ERROR)
         return 1;
 
+    app.log = NULL;
+    if (cfg.log_path) {
+        app.log = fopen(cfg.log_path, "a");
+        if (app.log == NULL) {
+            fprintf(stderr, "Cannot open log file '%s': %s\n", cfg.log_path, strerror(errno));
+            return 1;
+        }
+        setvbuf(app.log, NULL, _IOLBF, 0);
+    }
+    else{
+        fprintf(stderr, "Error: %s\n",strerror(errno));
+        return 1;
+    }
     /* Ctrl+C (SIGINT) and systemctl stop (SIGTERM) trigger a clean shutdown */
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
@@ -62,6 +76,9 @@ int main(int argc, char *argv[])
     printf("Shutting Down...\n");
 
     mqtt_stop(mosq);
+    if(app.log){
+        fclose(app.log);
+    }
     devices_free(&app.devices);
 
     return 0;

@@ -105,6 +105,10 @@ static void on_message(struct mosquitto *mosq, void *userdata, const struct mosq
         }
 
         display_reading(stdout, e);
+        if (app->log){
+          display_reading(app->log, e);
+        }
+    
 
         unsigned now = alerts_check(&e->data, &app->thresholds);
         unsigned edge = now & ~e->active_alerts;
@@ -115,8 +119,12 @@ static void on_message(struct mosquitto *mosq, void *userdata, const struct mosq
             if (edge & bit)
             {
                 display_alert(stdout, e, bit);
+                if (app->log){
+                    display_alert(app->log, e, bit);
+                }
                 publish_alert(mosq, e, bit);
             }
+
         }
     }
 }
