@@ -40,6 +40,7 @@ int main(int argc, char *argv[])
     if (result == CONFIG_ERROR)
         return 1;
 
+     /* Open the -o log file (append) */
     app.log = NULL;
     if (cfg.log_path) {
         app.log = fopen(cfg.log_path, "a");
@@ -48,10 +49,6 @@ int main(int argc, char *argv[])
             return 1;
         }
         setvbuf(app.log, NULL, _IOLBF, 0);
-    }
-    else{
-        fprintf(stderr, "Error: %s\n",strerror(errno));
-        return 1;
     }
     /* Ctrl+C (SIGINT) and systemctl stop (SIGTERM) trigger a clean shutdown */
     struct sigaction sa;
