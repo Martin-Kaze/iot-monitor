@@ -95,7 +95,8 @@ All 5 fields are required. A message is skipped (with an error message) if:
 - a field is missing
 - a field has the wrong type (for example `"temperature": "hot"`)
 - a value is not possible: temperature outside -50..150, humidity or battery outside 0..100,
-  battery or timestamp not a whole number, device_id empty or longer than 63 characters
+  battery or timestamp not a whole number, timestamp not between 1 and 4102444800 (year 2100),
+  device_id empty or longer than 63 characters
 
 Output for one message:
 
@@ -246,6 +247,33 @@ The monitor tries again after 1 s, 2 s, 4 s, 8 s, and then every 10 s.
 
 The tests were also run with a build that uses AddressSanitizer
 (`-fsanitize=address,undefined`). After Ctrl+C it reported no memory errors and no leaks.
+
+## Design decisions
+
+The task says messages must have "valid values" but does not say what valid means.
+These are the choices I made and why.
+
+- **Value ranges** (temperature -50..150, humidity and battery 0..100) were chosen by me.
+  Normal sensors can't measure outside these, so a value outside is treated as broken data.
+  This means a message with 200 °C is skipped as invalid and **no alert is sent** for it.
+- **The device_id in the JSON is used, the id in the topic is ignored.** A message on
+  `iot/devices/A/telemetry` with `"device_id": "B"` updates device B and alerts go to
+  `iot/devices/B/alert`.
+- **Battery must be a whole number.** `85` and `85.0` are fine, `85.5` is rejected
+  ("field has wrong type").
+- **Timestamp** must be a whole number from 1 to 4102444800 (year 2100).
+- **Field names are case-sensitive.** `"Temperature"` counts as a missing field.
+- **Extra fields are ignored.** A message with an extra `"pressure"` field still works.
+- **Limits are strict.** Exactly 30 °C, 80 % or 20 % does not give an alert.
+- **Alerts are sent once per crossing**, not on every message, so a device that stays hot
+  does not flood the alert topic.
+- **Invalid messages are only printed to the console (stderr)**, not written to the `-o` log file.
+  The log file only has valid readings and alerts.
+- **The log file is appended**, never overwritten, so old data is not lost.
+- **If the log file can't be opened, the program exits** instead of running without a log,
+  because the user asked for one.
+- **If the broker is down at start, the program exits** with an error instead of waiting.
+  When the connection is lost later, it reconnects by itself.
 
 ## Known limitations
 
