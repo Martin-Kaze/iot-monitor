@@ -3,11 +3,23 @@
  * Subscribes to device telemetry, tracks devices, and publishes alerts.
  */
 
-#include "config.h"
 #include <stdio.h>
-#include "mqtt_client.h"
 #include <unistd.h>
+#include <signal.h>
+#include <string.h>
+#include "mqtt_client.h"
 #include "app.h"
+#include "config.h"
+
+/* Cleared by the signal handler to stop the main loop */
+static volatile sig_atomic_t running = 1;
+
+/* Only sets a flag: async-signal-safe */
+static void handle_signal(int sig)
+{
+    (void)sig;
+    running = 0;
+}
 
 int main(int argc, char *argv[])
 {
@@ -27,18 +39,30 @@ int main(int argc, char *argv[])
     if (result == CONFIG_ERROR)
         return 1;
 
+    /* Ctrl+C (SIGINT) and systemctl stop (SIGTERM) trigger a clean shutdown */
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sigemptyset(&sa.sa_mask);
+    sa.sa_handler = handle_signal;
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+
     struct mosquitto *mosq = mqtt_start(&cfg, &app);
     if (mosq == NULL)
     {
         return 1;
     }
 
-    /* Wait while the network thread handles messages (Ctrl+C to quit for now) */
-    while (1)
+    /* Network thread does the work; wait until a signal clears running */
+    while (running)
     {
         sleep(1);
     }
 
+    printf("Shutting Down...\n");
+
     mqtt_stop(mosq);
     devices_free(&app.devices);
+
+    return 0;
 }
