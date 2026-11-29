@@ -3,11 +3,14 @@
 
 #include "devices.h"
 #include "alerts.h"
+#include <stdio.h>
+
 
 /* Everything the MQTT callbacks need, passed as userdata. */
 typedef struct app {
     devices_t devices;        /* the device table */
     thresholds_t thresholds;  /* alert limits */
-} app_t;
+    FILE *log;                /* -o log file, or NULL */
+} app_t;            
 
 #endif
