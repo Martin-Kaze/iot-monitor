@@ -87,7 +87,6 @@ static void on_disconnect(struct mosquitto *mosq, void *userdata, int rc)
 /* Called by the network thread for every message: parse, store, display, alert. */
 static void on_message(struct mosquitto *mosq, void *userdata, const struct mosquitto_message *msg)
 {
-
     app_t *app = userdata;
 
     telemetry_t t;
@@ -98,18 +97,19 @@ static void on_message(struct mosquitto *mosq, void *userdata, const struct mosq
     }
     else
     {
+        /* Lock while using the table or e (a pointer into it) */
+        pthread_mutex_lock(&app->lock);
         device_t *e = devices_update(&app->devices, &t, time(NULL));
         if (e == NULL)
         {
             fprintf(stderr, "Out of memory: %s not stored\n", t.device_id);
+            pthread_mutex_unlock(&app->lock);
             return;
         }
 
         display_reading(stdout, e);
-        if (app->log){
-          display_reading(app->log, e);
-        }
-    
+        if (app->log)
+            display_reading(app->log, e);
 
         unsigned now = alerts_check(&e->data, &app->thresholds);
         unsigned edge = now & ~e->active_alerts;
@@ -120,13 +120,12 @@ static void on_message(struct mosquitto *mosq, void *userdata, const struct mosq
             if (edge & bit)
             {
                 display_alert(stdout, e, bit);
-                if (app->log){
+                if (app->log)
                     display_alert(app->log, e, bit);
-                }
                 publish_alert(mosq, e, bit);
             }
-
         }
+        pthread_mutex_unlock(&app->lock);
     }
 }
 
