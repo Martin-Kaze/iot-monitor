@@ -19,7 +19,7 @@ void devices_free(devices_t *d)
 
 device_t *devices_update(devices_t *d, const telemetry_t *t, time_t now)
 {
-
+    /* Known device: update its data, keep its alert and silent state */
     for (size_t i = 0; i < d->count; i++)
     {
         if (strcmp(d->items[i].data.device_id, t->device_id) == 0)
@@ -31,24 +31,26 @@ device_t *devices_update(devices_t *d, const telemetry_t *t, time_t now)
             d->items[i].data.timestamp = t->timestamp;
             return &d->items[i];
         }
-
     }
 
-     if (d->count == d->capacity)
+    /* New device: grow the array if full (4, 8, 16, ...) */
+    if (d->count == d->capacity)
+    {
+        size_t new_cap = (d->capacity == 0) ? 4 : d->capacity * 2;
+        device_t *temp = realloc(d->items, new_cap * sizeof *temp);
+        if (temp == NULL)
         {
-            size_t new_cap = (d->capacity == 0) ? 4 : d->capacity * 2;
-            device_t *temp = realloc(d->items, new_cap * sizeof *temp);
-            if (temp == NULL)
-            {
-                return NULL;
-            }
-            d->items = temp;
-            d->capacity = new_cap;
+            return NULL;
         }
-        device_t *e = &d->items[d->count++];
-        e->data = *t;
-        e->active_alerts = 0;
-        e->last_seen = now;
+        d->items = temp;
+        d->capacity = new_cap;
+    }
 
-        return e;
+    device_t *e = &d->items[d->count++];
+    e->data = *t;
+    e->active_alerts = 0;
+    e->last_seen = now;
+    e->silent = false;
+
+    return e;
 }

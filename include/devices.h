@@ -4,12 +4,14 @@
 #include "telemetry.h"
 #include <time.h>
 #include <stddef.h>
+#include <stdbool.h>
 
 /* Latest state of one device. */
 typedef struct device {
     telemetry_t data;       /* latest valid reading (has device_id inside) */
     time_t last_seen;       /* when WE received it (local clock) */
-    unsigned active_alerts; /* mask of each alert that is on/off for device*/
+    unsigned active_alerts; /* mask of alerts that are currently on */
+    bool silent;            /* already reported as silent */
 } device_t;
 
 /* Growable array of devices. */
