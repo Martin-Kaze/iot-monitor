@@ -11,6 +11,11 @@
 #include "alerts.h"
 #include <cjson/cJSON.h>
 
+#define SUBACK_FAILURE 0x80
+#define MQTT_QOS 1                 /* at least once */
+#define CLIENT_ID "iot_monitor"    /* fixed so the broker remembers us */
+#define CLEAN_SESSION false        /* keep subscription + queue while offline */
+
 /* Reconnect backoff: 1s, 2s, 4s, 8s, then every 10s */
 #define RECONNECT_DELAY_MIN 1
 #define RECONNECT_DELAY_MAX 10
@@ -44,8 +49,8 @@ static void publish_alert(struct mosquitto *mosq, const device_t *dev, alert_typ
     char topic[128];
     snprintf(topic, sizeof topic, "iot/devices/%s/alert", dev->data.device_id);
 
-    /* QoS 0, not retained; libmosquitto copies the payload, so json can be freed */
-    int rc = mosquitto_publish(mosq, NULL, topic, (int)strlen(json), json, 0, false);
+    /* libmosquitto copies the payload, so json can be freed */
+    int rc = mosquitto_publish(mosq, NULL, topic, (int)strlen(json), json, MQTT_QOS, false);
     if (rc != MOSQ_ERR_SUCCESS)
         fprintf(stderr, "Failed to publish alert to %s: %s\n", topic, mosquitto_strerror(rc));
 
@@ -63,14 +68,10 @@ static void on_connect(struct mosquitto *mosq, void *userdata, int rc)
         return;
     }
     printf("Connected to broker\n");
-    int sub_rc = mosquitto_subscribe(mosq, NULL, TELEMETRY_TOPIC, 0);
+    int sub_rc = mosquitto_subscribe(mosq, NULL, TELEMETRY_TOPIC, MQTT_QOS);
     if (sub_rc != MOSQ_ERR_SUCCESS)
     {
         fprintf(stderr, "Failed subscription : %s\n", mosquitto_strerror(sub_rc));
-    }
-    else
-    {
-        printf("Subscribed to %s\n", TELEMETRY_TOPIC);
     }
 }
 
@@ -129,6 +130,25 @@ static void on_message(struct mosquitto *mosq, void *userdata, const struct mosq
     }
 }
 
+/* Called when the broker answers SUBSCRIBE; checks what it granted. */
+static void on_subscribe(struct mosquitto *mosq, void *userdata, int mid,
+                         int qos_count, const int *granted_qos)
+{
+    (void)mosq;
+    (void)userdata;
+    (void)mid;
+
+    if (qos_count < 1 || granted_qos[0] == SUBACK_FAILURE)
+    {
+        fprintf(stderr, "Subscription to %s refused by broker\n", TELEMETRY_TOPIC);
+        return;
+    }
+    if (granted_qos[0] < MQTT_QOS)
+        fprintf(stderr, "Broker granted QoS %d instead of %d\n", granted_qos[0], MQTT_QOS);
+
+    printf("Subscribed to %s (QoS %d)\n", TELEMETRY_TOPIC, granted_qos[0]);
+}
+
 struct mosquitto *mqtt_start(const config_t *cfg, void *userdata)
 {
 
@@ -137,8 +157,8 @@ struct mosquitto *mqtt_start(const config_t *cfg, void *userdata)
         fprintf(stderr, "Failed to initialize libmosquitto\n");
         return NULL;
     }
-    /* NULL id = random client id; requires clean_session = true , passing userdata to the callback*/
-    struct mosquitto *mosq = mosquitto_new(NULL, true, userdata);
+    /* passing userdata to the callback*/
+    struct mosquitto *mosq = mosquitto_new(CLIENT_ID, CLEAN_SESSION, userdata);
     if (mosq == NULL)
     {
         fprintf(stderr, "Failed to create MQTT client\n");
@@ -148,6 +168,7 @@ struct mosquitto *mqtt_start(const config_t *cfg, void *userdata)
 
     /* Register callbacks before connecting */
     mosquitto_connect_callback_set(mosq, on_connect);
+    mosquitto_subscribe_callback_set(mosq, on_subscribe);
     mosquitto_disconnect_callback_set(mosq, on_disconnect);
     mosquitto_message_callback_set(mosq, on_message);
 
