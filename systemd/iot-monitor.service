@@ -1,0 +1,17 @@
+[Unit]
+Description=MQTT IoT device monitor
+# Start after the network and the local broker
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/iot_monitor
+# Broker down or crash: start again after 5 s
+Restart=on-failure
+RestartSec=5
+# Run as a temporary unprivileged user, not root
+DynamicUser=yes
+
+[Install]
+# Start at boot
+WantedBy=multi-user.target
