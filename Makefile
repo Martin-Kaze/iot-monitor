@@ -2,9 +2,10 @@ CC      = gcc
 # Warnings required by the task (-Werror: every warning stops the build).
 # -Iinclude: also look for headers in include/
 # -MMD -MP: write .d files so a header change rebuilds the .c files that use it
-CFLAGS  = -Wall -Wextra -Werror -Iinclude -MMD -MP
-# Libraries to link: libmosquitto.so and libcjson.so
-LDLIBS  = -lmosquitto -lcjson
+# -pthread: we use a mutex shared with the network thread
+CFLAGS  = -Wall -Wextra -Werror -Iinclude -MMD -MP -pthread
+# Libraries to link: pthreads, libmosquitto.so and libcjson.so
+LDLIBS  = -pthread -lmosquitto -lcjson
 
 TARGET  = iot_monitor
 SRC     = $(wildcard src/*.c)
