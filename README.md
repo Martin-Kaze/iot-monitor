@@ -79,6 +79,7 @@ Examples:
 ```
 
 Bad values are rejected with an error, for example `-T abc`, `-T nan`, `-T 200` or `-B 50.5`.
+Words without a flag are also rejected (`./iot_monitor localhost` is an error, use `-H localhost`).
 
 The log file is opened in append mode, so old logs are not deleted.
 
@@ -109,7 +110,7 @@ All 5 fields are required. A message is skipped (with an error message) if:
 - a field has the wrong type (for example `"temperature": "hot"`)
 - a value is not possible: temperature outside -50..150, humidity or battery outside 0..100,
   battery or timestamp not a whole number, timestamp not between 1 and 4102444800 (year 2100),
-  device_id empty or longer than 63 characters
+  device_id empty, longer than 63 characters, or containing `/`, `+` or `#`
 
 Output for one message:
 
@@ -341,7 +342,9 @@ The monitor tries again after 1 s, 2 s, 4 s, 8 s, and then every 10 s.
 | QoS 1 while offline | stop the monitor, `mosquitto_pub -q 1 ...`, start the monitor | ✅ the message arrived after reconnect; with `-q 0` it was lost |
 | Broker gives lower QoS | broker with `max_qos 0` | ✅ `Broker granted QoS 0 instead of 1` |
 | Silent devices | 3 devices, 2 stop sending, 1 starts again | ✅ one warning per silent device, one "back online", `(SILENT)` in the summary |
-| Unit tests | `make test` | ✅ 12 / 12 passed |
+| Unit tests | `make test` | ✅ 13 / 13 passed |
+| Odd input | 5 MB payload, random binary data, `1e400`, a JSON array, 10,000 devices | ✅ no crash, bad ones skipped, AddressSanitizer clean |
+| Stop while reconnecting | broker down, Ctrl+C during the reconnect wait | ✅ exit code 0 in about 20 ms |
 | systemd service | `systemd-analyze verify`, broker off then on, `systemctl stop` | ✅ file valid; restarted until the broker was up; stop gave exit code 0 |
 
 ### Unit tests
@@ -355,14 +358,14 @@ without a broker:
 - wrong types (`"hot"`, `null`, `true`, a number as device_id)
 - battery / timestamp that are not whole numbers
 - every limit: exactly on it is accepted, just outside it is rejected
-- device_id of 0, 63 and 64 characters
+- device_id of 0, 63 and 64 characters, and with `/`, `+` or `#`
 - a payload without `\0` at the end (MQTT payloads are not strings)
 - extra fields are ignored
 - on any error the output is left unchanged
 
 ```
-[==========] tests: 12 test(s) run.
-[  PASSED  ] 12 test(s).
+[==========] tests: 13 test(s) run.
+[  PASSED  ] 13 test(s).
 ```
 
 ### Memory and threads
@@ -391,6 +394,8 @@ These are the choices I made and why.
 - **Timestamp** must be a whole number from 1 to 4102444800 (year 2100).
 - **Field names are case-sensitive.** `"Temperature"` counts as a missing field.
 - **Extra fields are ignored.** A message with an extra `"pressure"` field still works.
+- **device_id can't contain `/`, `+` or `#`.** It is used in the alert topic, where these
+  characters would send the alert to the wrong topic or make publishing fail.
 
 ### Alerts and limits
 
@@ -455,4 +460,5 @@ These are the choices I made and why.
   correction), devices can be reported as silent by mistake.
 - device_id can be at most 63 characters.
 - Devices are found by going through the list one by one, so it gets slower with a very large number of devices.
+  There is also no upper limit on how many devices are kept in memory.
 - Times are shown as HH:MM:SS without the date, in the log file too. Silent warnings have no time.

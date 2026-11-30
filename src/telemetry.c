@@ -28,7 +28,7 @@ const char *telemetry_strerror(telemetry_result_t rc)
     case TELEMETRY_ERR_TYPE:
         return "field has wrong type";
     case TELEMETRY_ERR_RANGE:
-        return "value out of range";
+        return "value out of range or not allowed";
     }
     return "unknown error";
 }
@@ -72,14 +72,15 @@ static telemetry_result_t extract_fields(const cJSON *root, telemetry_t *t)
     double value;
     telemetry_result_t rc;
 
-    /* Setting Device id*/
+    /* Setting device_id */
     rc = get_string(root, "device_id", &id);
     if (rc != TELEMETRY_OK)
     {
         return rc;
     }
     size_t n = strlen(id);
-    if (n == 0 || n >= DEVICE_ID_MAX)
+    /* "/", "+" and "#" would break the alert topic iot/devices/<id>/alert */
+    if (n == 0 || n >= DEVICE_ID_MAX || strpbrk(id, "/+#") != NULL)
     {
         return TELEMETRY_ERR_RANGE;
     }
@@ -145,11 +146,15 @@ static telemetry_result_t extract_fields(const cJSON *root, telemetry_t *t)
     return TELEMETRY_OK;
 }
 
-/* Owns the cJSON tree,  *out changes only on success. */
+/* Owns the cJSON tree; *out changes only on success. */
 telemetry_result_t telemetry_parse(const char *payload, int len, telemetry_t *out)
 {
+    if (len < 0)
+    {
+        return TELEMETRY_ERR_JSON;
+    }
 
-    cJSON *root = cJSON_ParseWithLength(payload, len);
+    cJSON *root = cJSON_ParseWithLength(payload, (size_t)len);
     telemetry_t tmp;
 
     if (root == NULL)
