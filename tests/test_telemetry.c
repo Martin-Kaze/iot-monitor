@@ -145,6 +145,18 @@ static void test_device_id_length(void **state)
     assert_int_equal(parse_fields(id, "20", "50", "50", "1", &t), TELEMETRY_ERR_RANGE);
 }
 
+/* device_id can't contain MQTT topic characters (it goes into the alert topic). */
+static void test_device_id_topic_chars(void **state)
+{
+    (void)state;
+    telemetry_t t;
+
+    assert_int_equal(parse_fields("\"a/b\"", "20", "50", "50", "1", &t), TELEMETRY_ERR_RANGE);
+    assert_int_equal(parse_fields("\"a+b\"", "20", "50", "50", "1", &t), TELEMETRY_ERR_RANGE);
+    assert_int_equal(parse_fields("\"a#b\"", "20", "50", "50", "1", &t), TELEMETRY_ERR_RANGE);
+    assert_int_equal(parse_fields("\"sensor-01_a.b\"", "20", "50", "50", "1", &t), TELEMETRY_OK);
+}
+
 /* Only len bytes are read: MQTT payloads have no '\0' at the end. */
 static void test_reads_only_len_bytes(void **state)
 {
@@ -193,6 +205,7 @@ int main(void)
         cmocka_unit_test(test_limits_accepted),
         cmocka_unit_test(test_limits_rejected),
         cmocka_unit_test(test_device_id_length),
+        cmocka_unit_test(test_device_id_topic_chars),
         cmocka_unit_test(test_reads_only_len_bytes),
         cmocka_unit_test(test_extra_fields_ignored),
         cmocka_unit_test(test_output_unchanged_on_error),

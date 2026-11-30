@@ -116,5 +116,13 @@ config_result_t config_parse(int argc, char *argv[], config_t *cfg)
         }
     }
 
+    /* Words without a flag (e.g. "iot_monitor localhost") would be silently ignored */
+    if (optind < argc)
+    {
+        fprintf(stderr, "%s: unexpected argument '%s'\n", argv[0], argv[optind]);
+        print_usage(stderr, argv[0]);
+        return CONFIG_ERROR;
+    }
+
     return CONFIG_OK;
 }

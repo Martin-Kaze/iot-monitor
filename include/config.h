@@ -6,9 +6,9 @@
 /* Runtime settings: defaults, overridden by command-line flags. */
 typedef struct config
 {
-    const char *host;     /* MQTT broker hostname or IP */
-    int port;             /* MQTT broker port (1-65535) */
-    const char *log_path; /* Log file path, or NULL if logging is off */
+    const char *host;        /* MQTT broker hostname or IP */
+    int port;                /* MQTT broker port (1-65535) */
+    const char *log_path;    /* Log file path, or NULL if logging is off */
     thresholds_t thresholds; /* Alert limits */
 } config_t;
 
@@ -18,6 +18,7 @@ typedef enum {
     CONFIG_ERROR   /* invalid arguments, exit with failure */
 } config_result_t;
 
+/* Fills cfg from the command line; prints help or an error when needed. */
 config_result_t config_parse(int argc, char *argv[], config_t *cfg);
 
 #endif

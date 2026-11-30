@@ -1,15 +1,15 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
+#include <time.h>
 #include <mosquitto.h>
+#include <cjson/cJSON.h>
 #include "mqtt_client.h"
 #include "telemetry.h"
 #include "devices.h"
-#include <time.h>
 #include "display.h"
 #include "app.h"
 #include "alerts.h"
-#include <cjson/cJSON.h>
 
 #define SUBACK_FAILURE 0x80     /* broker refused the subscription */
 #define MQTT_QOS 1              /* at least once */
@@ -64,14 +64,14 @@ static void on_connect(struct mosquitto *mosq, void *userdata, int rc)
 
     if (rc != 0)
     {
-        fprintf(stderr, "Connection rejected : %s\n", mosquitto_connack_string(rc));
+        fprintf(stderr, "Connection rejected: %s\n", mosquitto_connack_string(rc));
         return;
     }
     printf("Connected to broker\n");
     int sub_rc = mosquitto_subscribe(mosq, NULL, TELEMETRY_TOPIC, MQTT_QOS);
     if (sub_rc != MOSQ_ERR_SUCCESS)
     {
-        fprintf(stderr, "Failed subscription : %s\n", mosquitto_strerror(sub_rc));
+        fprintf(stderr, "Failed to subscribe: %s\n", mosquitto_strerror(sub_rc));
     }
 }
 
@@ -159,13 +159,13 @@ static void on_subscribe(struct mosquitto *mosq, void *userdata, int mid,
 
 struct mosquitto *mqtt_start(const config_t *cfg, void *userdata)
 {
-
     if (mosquitto_lib_init() != MOSQ_ERR_SUCCESS)
     {
         fprintf(stderr, "Failed to initialize libmosquitto\n");
         return NULL;
     }
-    /* passing userdata to the callback*/
+
+    /* Fixed id + persistent session; userdata goes to the callbacks */
     struct mosquitto *mosq = mosquitto_new(CLIENT_ID, CLEAN_SESSION, userdata);
     if (mosq == NULL)
     {
@@ -195,10 +195,9 @@ struct mosquitto *mqtt_start(const config_t *cfg, void *userdata)
 
     /* Network thread: reads incoming packets, sends pings, calls the callbacks */
     rc = mosquitto_loop_start(mosq);
-
     if (rc != MOSQ_ERR_SUCCESS)
     {
-        fprintf(stderr, "Failed to start loop, error: %s \n", mosquitto_strerror(rc));
+        fprintf(stderr, "Failed to start network loop: %s\n", mosquitto_strerror(rc));
         mosquitto_disconnect(mosq);
         mosquitto_destroy(mosq);
         mosquitto_lib_cleanup();
