@@ -39,9 +39,10 @@ void display_summary(FILE *out, const devices_t *d, time_t now)
     for (size_t i = 0; i < d->count; i++)
     {
         const device_t *dev = &d->items[i];
-        fprintf(out, "%-12s %6.1f C %6.1f %% %3d %%  %lds ago\n",
+        fprintf(out, "%-12s %6.1f C %6.1f %% %3d %%  %lds ago%s\n",
                 dev->data.device_id, dev->data.temperature, dev->data.humidity,
-                dev->data.battery, (long)(now - dev->last_seen));
+                dev->data.battery, (long)(now - dev->last_seen),
+                dev->silent ? " (SILENT)" : "");
     }
     fprintf(out, "\n");
 }

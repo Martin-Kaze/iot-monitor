@@ -11,10 +11,10 @@
 #include "alerts.h"
 #include <cjson/cJSON.h>
 
-#define SUBACK_FAILURE 0x80
-#define MQTT_QOS 1                 /* at least once */
-#define CLIENT_ID "iot_monitor"    /* fixed so the broker remembers us */
-#define CLEAN_SESSION false        /* keep subscription + queue while offline */
+#define SUBACK_FAILURE 0x80     /* broker refused the subscription */
+#define MQTT_QOS 1              /* at least once */
+#define CLIENT_ID "iot_monitor" /* fixed so the broker remembers us */
+#define CLEAN_SESSION false     /* keep subscription + queue while offline */
 
 /* Reconnect backoff: 1s, 2s, 4s, 8s, then every 10s */
 #define RECONNECT_DELAY_MIN 1
@@ -105,6 +105,15 @@ static void on_message(struct mosquitto *mosq, void *userdata, const struct mosq
             fprintf(stderr, "Out of memory: %s not stored\n", t.device_id);
             pthread_mutex_unlock(&app->lock);
             return;
+        }
+
+        /* Was reported silent by the main thread: say it is back once */
+        if (e->silent)
+        {
+            printf("%s is back online\n\n", e->data.device_id);
+            if (app->log)
+                fprintf(app->log, "%s is back online\n\n", e->data.device_id);
+            e->silent = false;
         }
 
         display_reading(stdout, e);
