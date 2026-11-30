@@ -27,12 +27,20 @@ build/%.o: src/%.c | build
 build:
 	mkdir -p build
 
+# Unit tests: only the tested module + the test file (src/main.c has its own main)
+TEST_BIN = build/test_telemetry
+test: $(TEST_BIN)
+	./$(TEST_BIN)
+
+$(TEST_BIN): tests/test_telemetry.c src/telemetry.c | build
+	$(CC) $(CFLAGS) -o $@ $^ -lcmocka -lcjson
+
 # Remove all build output
 clean:
 	rm -rf build $(TARGET)
 
 # Load the header dependency files written by -MMD (silently skip if missing)
--include $(DEP)
+-include $(DEP) $(TEST_BIN).d
 
-# all and clean are actions, not files
-.PHONY: all clean
+# all, test and clean are actions, not files
+.PHONY: all test clean
